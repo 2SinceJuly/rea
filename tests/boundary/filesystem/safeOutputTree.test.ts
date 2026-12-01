@@ -579,6 +579,12 @@ it.each([
   { path: 'Quoted".txt', kind: "reserved name character" },
   { path: "Piped|.txt", kind: "reserved name character" },
   { path: "nested/Angled<name>.txt", kind: "reserved name character" },
+  { path: "dir/name.", kind: "trailing dot name" },
+  { path: "dir/space ", kind: "trailing space name" },
+  { path: "dir/name./file.txt", kind: "trailing dot directory" },
+  { path: "drivers/aux.c", kind: "reserved device name" },
+  { path: "docs/con.txt", kind: "reserved device name" },
+  { path: "NUL", kind: "reserved device name" },
 ])(
   "refuses Windows $kind before materializing $path",
   async ({ path, kind }) => {
@@ -600,7 +606,13 @@ it.each([
       });
       // `PublishWebScripts` falls back to an isolated path on this class, so the
       // type is part of the contract and not only the message.
-      if (kind === "reserved name character")
+      if (
+        kind === "reserved name character" ||
+        kind === "trailing dot name" ||
+        kind === "trailing space name" ||
+        kind === "trailing dot directory" ||
+        kind === "reserved device name"
+      )
         await expect(writing).rejects.toBeInstanceOf(
           DestinationPathUnrepresentableFailure,
         );

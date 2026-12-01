@@ -2,6 +2,7 @@ import { invariantViolation } from "../domain/internalInvariant.js";
 import {
   hasWindowsReservedFilenameCharacter,
   windowsDestinationPathIssue,
+  windowsDestinationPathUnrepresentableSegment,
 } from "../domain/portablePathSegment.js";
 import { HOST_PLATFORM } from "../platform/HostPlatform.js";
 import { createHash } from "node:crypto";
@@ -903,6 +904,12 @@ const normalizeDestinationPath = (
     // fails with a bare ENOENT that reads as a missing path. Refuse the name
     // itself, before any extraction path is created.
     if (hasWindowsReservedFilenameCharacter(path))
+      throw new DestinationPathUnrepresentableFailure(path, {});
+    // Node writes these through the `\\?\` namespace, so extraction succeeds,
+    // but Win32 drops a trailing dot or space and resolves a device name to the
+    // device. A later reader then opens a different file than the manifest
+    // names, so refuse the name where it is written.
+    if (windowsDestinationPathUnrepresentableSegment(path) !== undefined)
       throw new DestinationPathUnrepresentableFailure(path, {});
   }
   return path;

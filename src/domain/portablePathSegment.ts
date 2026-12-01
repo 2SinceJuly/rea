@@ -25,6 +25,18 @@ const WINDOWS_RESERVED_FILENAME_CHARACTER = /[*?"<>|]/u;
 export const hasWindowsReservedFilenameCharacter = (name: string): boolean =>
   WINDOWS_RESERVED_FILENAME_CHARACTER.test(name);
 
+/**
+ * The segment Win32 cannot open as named, or undefined when every segment is
+ * addressable. Node materializes `name.`, `name ` and `CON` through the
+ * `\\?\` namespace, but Win32 drops trailing dots and spaces and routes a
+ * device name to the device, so a reader resolves a different file than the
+ * one the manifest recorded.
+ */
+export const windowsDestinationPathUnrepresentableSegment = (
+  path: string,
+): string | undefined =>
+  path.split("/").find((segment) => !isPortablePathSegment(segment));
+
 /** Windows device-name stems shared by path and bundle-name validation. */
 export const WINDOWS_DEVICE_NAME_STEMS =
   "con|conin\\$|conout\\$|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]";

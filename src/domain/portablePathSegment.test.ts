@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   isPortablePathSegment,
   windowsDestinationPathIssue,
+  windowsDestinationPathUnrepresentableSegment,
 } from "./portablePathSegment.js";
 
 describe("windowsDestinationPathIssue", () => {
@@ -76,5 +77,36 @@ describe("isPortablePathSegment", () => {
     "trailing ",
   ])("rejects non-portable segment %j", (segment) => {
     expect(isPortablePathSegment(segment)).toBe(false);
+  });
+});
+
+describe("windowsDestinationPathUnrepresentableSegment", () => {
+  it.each([
+    ["dir/name.", "name."],
+    ["dir/space ", "space "],
+    ["dir/name./file.txt", "name."],
+    ["drivers/aux.c", "aux.c"],
+    ["docs/con.txt", "con.txt"],
+    ["NUL", "NUL"],
+    ["dir/sub/dir.", "dir."],
+  ] as const)("names the offending segment of %j", (path, segment) => {
+    expect(windowsDestinationPathUnrepresentableSegment(path)).toBe(segment);
+  });
+
+  it.each([
+    "dir/name.txt",
+    "My Report/doc.txt",
+    "nested/dir/file.txt",
+  ])("accepts the portable path %j", (path) => {
+    expect(windowsDestinationPathUnrepresentableSegment(path)).toBeUndefined();
+  });
+
+  it.each([
+    // The other Windows name checks keep their own messages; this helper only
+    // decides whether some segment cannot round-trip through Win32.
+    "nested/Angled<name>.txt",
+    "hello.txt:hidden",
+  ])("still reports the non-portable path %j", (path) => {
+    expect(windowsDestinationPathUnrepresentableSegment(path)).not.toBeUndefined();
   });
 });
