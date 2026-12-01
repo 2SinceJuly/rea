@@ -33,6 +33,8 @@ import { projectVsixPackageView } from "./vsixPackageView.js";
 import { projectOciImageLayoutView } from "./ociImageLayoutView.js";
 import { projectNativeExportsView } from "./nativeExportsView.js";
 import { projectElfDependenciesView } from "./elfDependenciesView.js";
+import { projectPeImportsView } from "./peImportsView.js";
+import { projectPeResourcesView } from "./peResourcesView.js";
 import { projectByteEntropyView } from "./byteEntropyView.js";
 import { createAnalysisViewResultReader } from "./analysisViewParent.js";
 import { projectJavaScriptRoutesView } from "./javascriptRoutesView.js";
@@ -219,6 +221,8 @@ const retainedViewProjectors = new Map<string, RetainedViewProjector>([
   retain("extract_uefi_firmware", projectUefiExtractionView),
   retain("inspect_native_exports", projectNativeExportsView),
   retain("inspect_elf_dependencies", projectElfDependenciesView),
+  retain("inspect_pe_imports", projectPeImportsView),
+  retain("inspect_pe_resources", projectPeResourcesView),
   retain("inspect_native_load_image", projectNativeLoadImageView),
   retain("inspect_python_pyc", projectPythonPycView),
   retain("inspect_deb_package", projectDebPackageView),

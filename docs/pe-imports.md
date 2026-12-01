@@ -75,6 +75,16 @@ A matching hash describes that on-disk import stream.
 A missing import directory is observed absence of that table. It is not proof
 the image never imported APIs through another table or overlay.
 
+## Delivery
+
+With `detail` omitted, complete Evidence is returned when it fits the
+[agent result budget](reference/limits-and-recovery.md#agent-result-budget),
+and the retained `summary` of image identity, directories, imphash, coverage
+and DLL/function/issue counts otherwise; `detail: "complete"` always returns
+everything. This keeps the import table of an ordinary system DLL from filling
+an agent reply inline. `inspect_analysis_view` kind `evidence-json` pages the
+complete record without reopening the image.
+
 ## Limits and failures
 
 The reader reads at most 64 MiB by default (`max_file_bytes`, 512 MiB maximum;

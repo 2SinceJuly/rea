@@ -253,6 +253,8 @@ import {
   uefiFirmwareSummaryViewResultSchema,
 } from "./summarySchemas/uefiFirmwareSummarySchema.js";
 import { elfDependenciesSummaryViewResultSchema } from "./summarySchemas/elfDependenciesSummarySchema.js";
+import { peImportsSummaryViewResultSchema } from "./summarySchemas/peImportsSummarySchema.js";
+import { peResourcesSummaryViewResultSchema } from "./summarySchemas/peResourcesSummarySchema.js";
 import {
   endpointComparisonPageViewResultSchema,
   endpointComparisonSummaryViewResultSchema,
@@ -376,6 +378,8 @@ export {
   firmwareVectorTableSummaryViewResultSchema,
   labviewArtifactSummaryViewResultSchema,
   elfDependenciesSummaryViewResultSchema,
+  peImportsSummaryViewResultSchema,
+  peResourcesSummaryViewResultSchema,
   endpointComparisonPageViewResultSchema,
   endpointComparisonSummaryViewResultSchema,
   erlangBeamSummaryViewResultSchema,
@@ -460,6 +464,8 @@ const viewResultBase = {
     "inspect_byte_entropy",
     "inspect_native_exports",
     "inspect_elf_dependencies",
+    "inspect_pe_imports",
+    "inspect_pe_resources",
     "inspect_binary_layout",
     "inspect_go_binary",
     "gdb_console",
@@ -844,6 +850,8 @@ export const analysisViewResultSchema = z.discriminatedUnion("kind", [
     debPackageSummaryViewResultSchema,
     nativeExportsSummaryViewResultSchema,
     elfDependenciesSummaryViewResultSchema,
+    peImportsSummaryViewResultSchema,
+    peResourcesSummaryViewResultSchema,
     byteEntropySummaryViewResultSchema,
     gdbCommandSummaryViewResultSchema,
     objdumpSummaryViewResultSchema,
