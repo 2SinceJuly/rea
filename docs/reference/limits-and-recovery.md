@@ -625,7 +625,12 @@ desktop XML view cap of 494 and the plist nesting cap of 128, so those later
 guards still see a document they accept. This release has no runtime override.
 Callers see the fixed allowance "The XML element depth allowance" (1024
 levels). A provider that still holds the parse failure also reports
-`details.reported_limits.boundary` `xml-element-depth`. A deeper document
+`details.reported_limits.boundary` `xml-element-depth`.
+
+Where a format declares no total, a limit refusal says what the reader
+reached instead of a value that admits the input. `details.reported_limits`
+then carries `required_is_lower_bound: true` beside the reached value, so a
+caller can tell it from a measured requirement. A deeper document
 fails at the syntax check and does not reach the plist nesting limit.
 
 Image4 DER parsing refuses four representation allowances. The Image4 DER depth
@@ -855,7 +860,11 @@ select a log with smaller records.
 
 [`artifact_limits.swf`](../guides/artifacts/swf-artifacts.md#limits) bounds
 the source and normalized movie sizes, top-level tag count, binary-data
-occurrence count, and total SymbolClass payload bytes.
+occurrence count, and total SymbolClass payload bytes. The movie size comes
+from the FWS header's declared length, so a refusal there reports it as
+`required_value`. The tag, binary-data and SymbolClass allowances stop at the
+first unit past the budget and the movie declares no total for them, so those
+refusals report no `required_value`.
 
 `artifact_limits.expanded_bytes` selects aggregate plaintext work for ZIP, Bun,
 SEA, PCK, ISO 9660, Deno, wxapkg, tar, macOS flat `.pkg` (including

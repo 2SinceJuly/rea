@@ -16,7 +16,7 @@ class BoundedUint8ArrayWriter extends Uint8ArrayWriter {
 
   constructor(
     maximum: number,
-    private readonly exceeded: (required: number) => Error,
+    private readonly exceeded: (size: number) => Error,
   ) {
     super();
     this.#budget = new Budget(maximum);
@@ -29,19 +29,21 @@ class BoundedUint8ArrayWriter extends Uint8ArrayWriter {
   }
 
   override async writeUint8Array(array: Uint8Array): Promise<void> {
-    this.#budget.charge(array.length, () =>
-      this.exceeded(this.#budget.used + array.length),
-    );
+    this.#budget.charge(array.length, () => this.exceeded(array.length));
     await super.writeUint8Array(array);
   }
 }
 
-/** Bound the declared and emitted bytes of one buffered member. */
+/**
+ * Bound the declared and emitted bytes of one buffered member. `exceeded`
+ * receives the declared size when the header states one, or the chunk that
+ * crossed the budget otherwise; the latter is a lower bound, not the total.
+ */
 export const readBoundedZipMember = (
   entry: FileEntry,
   signal: AbortSignal | undefined,
   maximum: number,
-  exceeded: (required: number) => Error,
+  exceeded: (size: number) => Error,
 ): Promise<Uint8Array> => {
   const declared = zipMemberSize(entry.uncompressedSize);
   if (declared !== null && declared > maximum) throw exceeded(declared);

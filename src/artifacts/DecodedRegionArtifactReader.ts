@@ -340,6 +340,7 @@ export class DecodedRegionArtifactReader<Image> implements ArtifactReader {
             admission.unit,
             admission.required,
             failure.boundary,
+            admission.lowerBound === true,
           );
         const mapped = this.#decoding.limitFailure?.(failure);
         if (mapped !== undefined) return mapped;

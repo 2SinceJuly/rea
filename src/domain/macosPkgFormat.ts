@@ -170,6 +170,7 @@ export const macosPkgLimitFailure = (
     readonly name: string;
     readonly maximum: number;
     readonly required?: number;
+    readonly lowerBound?: true;
   },
   field?: string,
 ): MacosPkgParseError =>

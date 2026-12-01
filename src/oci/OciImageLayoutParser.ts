@@ -1093,6 +1093,7 @@ const inventoryOciImageLayout = async (
           name: "max_entries",
           maximum: input.max_entries,
           required: cause.examinedEntries + 1,
+          lowerBound: true,
         },
         { cause },
       );
@@ -1326,6 +1327,7 @@ const inventoryOciImageLayout = async (
           name: "max_descriptors",
           maximum: input.max_descriptors,
           required: descriptorsDecoded,
+          lowerBound: true,
         },
       );
   };
@@ -1341,14 +1343,15 @@ const inventoryOciImageLayout = async (
     { facts: ConfigFacts; bytes: number } | undefined
   >();
   let configBytesExpanded = 0;
-  const configBytesLimit = (required: number) =>
+  const configBytesLimit = (observed: number) =>
     decodeLimit(
       OCI_IMAGE_LAYOUT_FORMAT,
       `OCI image layout config facts exceed the ${String(input.max_config_bytes)}-byte budget.`,
       {
         name: "max_config_bytes",
         maximum: input.max_config_bytes,
-        required,
+        required: observed,
+        lowerBound: true,
       },
     );
   const chargeConfigBytes = (bytes: number): void => {
@@ -1373,6 +1376,7 @@ const inventoryOciImageLayout = async (
           name: "max_descriptor_bytes",
           maximum: input.max_descriptor_bytes,
           required: descriptorBytesRetained,
+          lowerBound: true,
         },
       );
   };

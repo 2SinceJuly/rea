@@ -28,16 +28,33 @@ export type ParseFailureKind = FormatTargetFailureKind | "limit";
 export interface LimitRef {
   readonly name: string;
   readonly maximum: number;
+  /**
+   * The smallest value that admits the input. Set it only when the reader
+   * knows that value: a total the format declares before the stop, or a
+   * completed measurement.
+   */
   readonly required?: number | bigint;
+  /**
+   * True when `required` is only where the walk stopped: the format declares
+   * no total, so a control raised to this value refuses again one step later.
+   * Recovery must not present it as sufficient.
+   */
+  readonly lowerBound?: true;
 }
 
 /** JSON-safe public facts for the named limit a parser exhausted. */
-export const reportedParseLimit = ({ name, maximum, required }: LimitRef) => ({
+export const reportedParseLimit = ({
+  name,
+  maximum,
+  required,
+  lowerBound,
+}: LimitRef) => ({
   boundary: name,
   maximum,
   ...(required === undefined
     ? {}
     : { required: typeof required === "bigint" ? String(required) : required }),
+  ...(lowerBound === undefined ? {} : { required_is_lower_bound: true }),
 });
 
 /** A parse outcome the parser established, carried with its facts. */

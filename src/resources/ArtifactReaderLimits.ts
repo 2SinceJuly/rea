@@ -5,24 +5,32 @@ import {
   type ArtifactReaderLimitParameter,
 } from "../domain/artifactReaderLimits.js";
 
-/** Construct exact next-call recovery at the enforcing resource owner. */
+/**
+ * Construct next-call recovery at the enforcing resource owner. Pass
+ * `lowerBound` when `requiredValue` is only where the walk stopped: recovery
+ * then names no value, because raising the control to it refuses again.
+ */
 export const artifactReaderLimitFailure = (
   parameter: ArtifactReaderLimitParameter,
   effectiveValue: number,
   unit: "bytes" | "count",
   requiredValue?: number | bigint,
   boundary: ArtifactLimitBoundary = "capacity",
+  lowerBound = false,
 ): ArtifactReaderFailure => {
   const required =
-    typeof requiredValue === "bigint"
-      ? requiredValue <= BigInt(Number.MAX_SAFE_INTEGER)
-        ? Number(requiredValue)
-        : requiredValue.toString()
-      : requiredValue;
+    lowerBound
+      ? undefined
+      : typeof requiredValue === "bigint"
+        ? requiredValue <= BigInt(Number.MAX_SAFE_INTEGER)
+          ? Number(requiredValue)
+          : requiredValue.toString()
+        : requiredValue;
   const maximum = artifactReaderLimitMaximum(parameter);
   const canIncrease =
     effectiveValue < maximum &&
-    (requiredValue === undefined ||
+    (lowerBound ||
+      requiredValue === undefined ||
       (typeof requiredValue === "bigint"
         ? requiredValue <= BigInt(maximum)
         : requiredValue <= maximum));

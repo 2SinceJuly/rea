@@ -54,9 +54,17 @@ const truncated = (
     extent: { availableBytes, requiredBytes },
   } as const);
 
+/**
+ * A SWF refusal at one artifact admission. `lowerBound` marks `required` as
+ * only where the walk stopped, for allowances whose format declares no total.
+ */
 const limit = (
   parameter: ArtifactReaderLimitParameter,
-  size: { readonly effective: number; readonly required: number },
+  size: {
+    readonly effective: number;
+    readonly required: number;
+    readonly lowerBound?: true;
+  },
   boundary: NonNullable<RegionDecodeFailure["boundary"]>,
   unit: "bytes" | "count" = "bytes",
 ) =>
@@ -199,6 +207,7 @@ class SwfTags {
             {
               effective: this.limits.binary_data_count,
               required: this.binary.size + 1,
+              lowerBound: true,
             },
             "capacity",
             "count",
@@ -225,6 +234,7 @@ class SwfTags {
         {
           effective: this.#symbolBytes.maximum,
           required: this.#symbolBytes.used + bytes.length,
+          lowerBound: true,
         },
         "memory",
       );
@@ -287,6 +297,7 @@ const readTags = (
         {
           effective: limits.tag_count,
           required: index + 1,
+          lowerBound: true,
         },
         "capacity",
         "count",

@@ -421,6 +421,7 @@ const parseCpioOdcInto = (
             name: "macos_pkg_cpio_members",
             maximum: effectiveMax,
             required: effectiveMax - memberLimit + members.length + 1,
+            lowerBound: true,
           },
           "cpio",
         ),

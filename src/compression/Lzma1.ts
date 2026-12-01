@@ -50,8 +50,15 @@ export interface Lzma1Refusal {
   readonly ok: false;
   readonly kind: "truncated" | "malformed" | "output-limit";
   readonly message: string;
-  /** For an output limit: the bound and, when known, the size that needed more. */
-  readonly limit?: { readonly maximum: number; readonly required?: bigint };
+  /**
+   * For an output limit: the bound and the size that met it. A stream that
+   * declares no size stops at the bound, which is only a lower bound.
+   */
+  readonly limit?: {
+    readonly maximum: number;
+    readonly required?: bigint;
+    readonly lowerBound?: true;
+  };
 }
 
 export interface Lzma1Decoded {
@@ -239,7 +246,11 @@ export const decodeLzma1Alone = (
       ? refusal(
           "output-limit",
           `Decompressed output exceeds the ${String(bound)} byte budget.`,
-          { maximum: bound, required: BigInt(bound) + 1n },
+          {
+            maximum: bound,
+            required: BigInt(bound) + 1n,
+            lowerBound: true,
+          },
         )
       : refusal(
           "malformed",

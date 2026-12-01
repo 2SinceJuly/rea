@@ -136,7 +136,10 @@ const layoutFailureDialect = (
             : {
                 limit: {
                   ...ociImageLayoutBudgetLimit(parameter, limit.maximum),
-                  ...(typeof limit.required === "number"
+                  // A lower bound admits nothing by itself, so it is not
+                  // offered as the value that admits the request.
+                  ...(typeof limit.required === "number" &&
+                  limit.lowerBound !== true
                     ? { required_value: limit.required }
                     : {}),
                 },

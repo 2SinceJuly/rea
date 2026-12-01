@@ -44,19 +44,19 @@ const OPERATION = "inspect_vsix_package";
 
 /**
  * The typed limit of an exhausted per-call budget, so the shared refusal
- * owner states the recovery. An early-stop read measures only a lower bound
- * of the requirement, so it is reported as `required_value` only when even
- * that bound exceeds the control's maximum: raising the budget cannot help.
+ * owner states the recovery. An early-stop value is only a lower bound, so it
+ * never becomes `required_value`; a declared total is reported even past the
+ * control's maximum, where raising the budget cannot help.
  */
 const budgetRecovery = (
   parameter: VsixPackageBudget,
   selected: number,
-  required?: number | bigint,
+  required: number | bigint | undefined,
+  lowerBound: boolean,
 ) => ({
   limit: {
     ...vsixPackageBudgetLimit(parameter, selected),
-    ...(typeof required === "number" &&
-    required > VSIX_PACKAGE_BUDGETS[parameter].maximum
+    ...(typeof required === "number" && !lowerBound
       ? { required_value: required }
       : {}),
   },
@@ -127,6 +127,7 @@ const vsixParseLimit = (
             parameter,
             cause.failure.limit.maximum,
             cause.failure.limit.required,
+            cause.failure.limit.lowerBound === true,
           )),
     },
   );

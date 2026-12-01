@@ -200,10 +200,11 @@ cliTest(
         {
           code: "resource_constraint",
           details: {
+            // The tag walk stops one past the budget; the movie declares no
+            // tag total, so no value admits it and none is offered.
             reader_limit: {
               parameter: "artifact_limits.swf.tag_count",
               effective_value: 1,
-              required_value: 2,
             },
           },
         },
@@ -306,10 +307,13 @@ cliTest.for([
         reader_limit: {
           parameter: `artifact_limits.swf.${field}`,
           effective_value: required - 1,
-          required_value: required,
           applies_at: "next_operation",
         },
       },
+    });
+    // The stop is where the walk reached, not a total the format declares.
+    expect(refused.json).not.toMatchObject({
+      details: { reader_limit: { required_value: expect.anything() } },
     });
 
     const recovered = await inspect(required);
