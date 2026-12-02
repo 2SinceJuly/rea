@@ -138,13 +138,25 @@ rea inspect-artifact ./installer.iso --detail summary \
 rea extract-artifact ./installer.iso --json
 ```
 
+## Rock Ridge names
+
+A primary-tree directory record carries its System Use Area after the
+identifier. When the area holds Rock Ridge (RRIP) entries, the reader lists a
+member by its `NM` alternate name: `installer-release-notes.txt` replaces the
+8.3 `INSTALLE.TXT`, the entry's `source_path` and `identifier` keep the stored
+primary identifier, and `alternate_name` in the entry metadata repeats the
+alternate spelling. `NM` bytes split across entries are joined. A `NM`
+carrying the `.`/`..` flags, or one that is not UTF-8 text, is not listed and
+the primary identifier stays. A Joliet tree keeps its own names.
+
 ## Not decoded
 
-Rock Ridge (SUSP) system-use fields, UDF bridge structures, El Torito boot
-catalogs and boot images, path tables, and extended attribute record contents
-are not decoded. A Rock Ridge name, symlink, or permission is therefore not
-reported; the Joliet or primary name is. Hybrid MBR or GPT data in the
-system area is not interpreted.
+Rock Ridge symlinks (`SL`), permission bits (`PX`), relocated directories
+(`CL`), timestamps (`TF`) and the other RRIP entries beyond `NM`, UDF bridge
+structures, El Torito boot catalogs and boot images, path tables, and extended
+attribute record contents are not decoded. A Rock Ridge system-use area that
+continues in another image area (`CE`) is not followed. Hybrid MBR or GPT data
+in the system area is not interpreted.
 
 ## Verification scope
 

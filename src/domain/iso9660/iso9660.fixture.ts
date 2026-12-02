@@ -19,6 +19,11 @@ export interface Iso9660FixtureFile {
   /** Leave one unused sector between extents. */
   readonly fragmented?: boolean;
   readonly interleaved?: boolean;
+  /**
+   * Rock Ridge `NM` alternate name written in the file's system use area.
+   * The image also opens its root `.` record with the SUSP `SP` declaration.
+   */
+  readonly alternateName?: string;
 }
 
 export interface Iso9660FixtureSpec {
@@ -82,8 +87,38 @@ const encodeIdentifier = (identifier: string, joliet: boolean): Buffer =>
     ? Buffer.from(identifier, "utf16le").swap16()
     : Buffer.from(identifier, "latin1");
 
-const recordLength = (identifier: Buffer): number =>
-  33 + identifier.length + (identifier.length % 2 === 0 ? 1 : 0);
+/** A record's system use area must leave it an even length. */
+const evenLength = (bytes: Buffer): Buffer =>
+  bytes.length % 2 === 0 ? bytes : Buffer.concat([bytes, Buffer.alloc(1)]);
+
+const suspendSystemUse = (name: string): Buffer => {
+  const nameBytes = Buffer.from(name, "latin1");
+  const entry = Buffer.alloc(5 + nameBytes.length);
+  entry.write("NM", 0, "latin1");
+  entry[2] = 5 + nameBytes.length;
+  // SUSP entry overhead: signature (2), length (1), version (1), flags (1).
+  entry[3] = 1;
+  entry[4] = 0;
+  nameBytes.copy(entry, 5);
+  const terminator = Buffer.from([0x53, 0x54, 4, 1]);
+  return evenLength(Buffer.concat([entry, terminator]));
+};
+
+/** The SUSP `SP` declaration that opens a root `.` record's area. */
+const suspDeclaration = (): Buffer =>
+  evenLength(Buffer.from([0x53, 0x50, 7, 1, 0xbe, 0xef, 0x01]));
+
+/**
+ * A directory record's root area: the `SP` declaration and an `ST` end, with
+ * fill to an even record length.
+ */
+const rootSystemUse = (): Buffer =>
+  evenLength(Buffer.concat([suspDeclaration(), Buffer.from([0x53, 0x54, 4, 1])]));
+
+const recordLength = (identifier: Buffer, systemUseBytes = 0): number => {
+  const base = 33 + identifier.length + (identifier.length % 2 === 0 ? 1 : 0);
+  return systemUseBytes === 0 ? base : base + systemUseBytes;
+};
 
 /** Bytes a list of records needs once none crosses a sector boundary. */
 const directoryBytes = (lengths: readonly number[]): number => {
@@ -108,9 +143,13 @@ const writeRecord = (
     readonly dataLength: number;
     readonly flags: number;
     readonly interleaved?: boolean;
+    readonly systemUse?: Buffer;
   },
 ): number => {
-  const length = recordLength(record.identifier);
+  const length = recordLength(
+    record.identifier,
+    record.systemUse?.length ?? 0,
+  );
   target[at] = length;
   bothEndian32(target, at + 2, record.extent);
   bothEndian32(target, at + 10, record.dataLength);
@@ -123,6 +162,10 @@ const writeRecord = (
   bothEndian16(target, at + 28, 1);
   target[at + 32] = record.identifier.length;
   record.identifier.copy(target, at + 33);
+  record.systemUse?.copy(
+    target,
+    at + 33 + record.identifier.length + (record.identifier.length % 2 === 0 ? 1 : 0),
+  );
   return length;
 };
 
@@ -149,6 +192,7 @@ interface Allocation {
   readonly sizes: ReadonlyMap<Tree, ReadonlyMap<string, number>>;
   readonly fileExtents: ReadonlyMap<string, readonly number[]>;
   readonly totalSectors: number;
+  readonly spec: Iso9660FixtureSpec;
 }
 
 interface RecordPlan {
@@ -158,6 +202,7 @@ interface RecordPlan {
   readonly dataLength: number;
   readonly flags: number;
   readonly interleaved?: boolean;
+  readonly systemUse?: Buffer;
 }
 
 const fileName = (file: Iso9660FixtureFile): string =>
@@ -198,15 +243,42 @@ const plannedDirectories = (spec: Iso9660FixtureSpec): DirectoryNode[] => {
   return directories;
 };
 
-const recordLengths = (node: DirectoryNode, tree: Tree): number[] => {
-  const lengths = [34, 34];
+const recordLengths = (
+  node: DirectoryNode,
+  tree: Tree,
+  spec: Iso9660FixtureSpec,
+): number[] => {
+  const lengths = [34 + systemUseBytes(node, tree, spec), 34];
   for (const child of node.directories.values())
     lengths.push(recordLength(encodeIdentifier(child.name, tree === "joliet")));
   for (const file of node.files)
     for (const _part of fileParts(file))
-      lengths.push(recordLength(fileIdentifier(file, tree)));
+      lengths.push(
+        recordLength(fileIdentifier(file, tree), fileSystemUse(file, tree)),
+      );
   return lengths;
 };
+
+/** The root `.` record of a Rock Ridge image opens with the SP declaration. */
+const rootDeclaresSusp = (spec: Iso9660FixtureSpec): boolean =>
+  spec.files?.some((file) => file.alternateName !== undefined) === true;
+
+const rockRidgeImage = (spec: Iso9660FixtureSpec): boolean =>
+  spec.files !== undefined && rootDeclaresSusp(spec);
+
+const systemUseBytes = (
+  node: DirectoryNode,
+  tree: Tree,
+  spec: Iso9660FixtureSpec,
+): number =>
+  rockRidgeImage(spec) && tree === "primary" && node.path === ""
+    ? rootSystemUse().length
+    : 0;
+
+const fileSystemUse = (file: Iso9660FixtureFile, tree: Tree): number =>
+  tree === "primary" && file.alternateName !== undefined
+    ? suspendSystemUse(file.alternateName).length
+    : 0;
 
 const allocate = (spec: Iso9660FixtureSpec, trees: readonly Tree[]) => {
   const directories = plannedDirectories(spec);
@@ -218,7 +290,7 @@ const allocate = (spec: Iso9660FixtureSpec, trees: readonly Tree[]) => {
     const treeBlocks = new Map<string, number>();
     const treeSizes = new Map<string, number>();
     for (const node of directories) {
-      const size = directoryBytes(recordLengths(node, tree));
+      const size = directoryBytes(recordLengths(node, tree, spec));
       treeBlocks.set(node.path, nextSector);
       treeSizes.set(node.path, size);
       nextSector += size / SECTOR;
@@ -242,6 +314,7 @@ const allocate = (spec: Iso9660FixtureSpec, trees: readonly Tree[]) => {
     sizes,
     fileExtents,
     totalSectors: nextSector,
+    spec,
   } satisfies Allocation;
 };
 
@@ -263,7 +336,12 @@ const directoryRecords = (
     flags: 2,
   });
   const records: RecordPlan[] = [
-    directory(Buffer.from([0]), node.path, false),
+    {
+      ...directory(Buffer.from([0]), node.path, false),
+      ...(systemUseBytes(node, tree, allocation.spec) > 0
+        ? { systemUse: rootSystemUse() }
+        : {}),
+    },
     directory(Buffer.from([1]), parent, false),
     ...[...node.directories.values()].map((child) =>
       directory(
@@ -286,6 +364,10 @@ const directoryRecords = (
           (file.hidden === true ? 1 : 0) |
           (index < parts.length - 1 ? 0x80 : 0),
         interleaved: file.interleaved === true,
+        ...(fileSystemUse(file, tree) > 0 &&
+        file.alternateName !== undefined
+          ? { systemUse: suspendSystemUse(file.alternateName) }
+          : {}),
       }),
     );
   }
@@ -303,7 +385,10 @@ const writeTree = (
     let used = 0;
     for (const record of directoryRecords(node, tree, allocation)) {
       const inSector = used % SECTOR;
-      if (inSector + recordLength(record.identifier) > SECTOR)
+      if (
+        inSector + recordLength(record.identifier, record.systemUse?.length ?? 0) >
+        SECTOR
+      )
         used += SECTOR - inSector;
       if (record.path !== null) offsets.set(record.path, start + used);
       used += writeRecord(image, start + used, record);
@@ -357,6 +442,9 @@ const writeVolume = (
     extent: root.extent,
     dataLength: root.dataLength,
     flags: 2,
+    ...(spec.files?.some((file) => file.alternateName !== undefined) === true
+      ? { systemUse: rootSystemUse() }
+      : {}),
   });
   textField(image, at + 190, at + 318, "SET");
   textField(image, at + 318, at + 446, "PUBLISHER");

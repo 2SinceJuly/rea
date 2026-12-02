@@ -10,6 +10,10 @@ import { BinaryReader } from "../binaryContainer.js";
 import { admitsCanonicalPathSyntax } from "../artifactPathSyntax.js";
 import type { ParseFailureError } from "../parseFailure.js";
 import {
+  suspAlternateName,
+  type Iso9660SuspLimitation,
+} from "./iso9660Susp.js";
+import {
   extentOf,
   ISO9660_DIRECTORY_RECORD_HEADER_BYTES,
   ISO9660_FLAG_DIRECTORY,
@@ -75,6 +79,13 @@ export interface Iso9660Member {
    * which ECMA-119 character sets do not define, so they are shown as Latin-1.
    */
   readonly identifierCharset: "ascii" | "ucs-2" | "undeclared";
+  /**
+   * The Rock Ridge `NM` alternate name from the System Use Area of the
+   * member's first record, when the disc declares SUSP and the name is text.
+   */
+  readonly alternateName: string | undefined;
+  /** Why an alternate name was present but not reported, if it was. */
+  readonly alternateNameLimitations: readonly Iso9660SuspLimitation[];
 }
 
 const isHighSurrogate = (unit: number): boolean =>
@@ -170,13 +181,20 @@ const memberOf = (
   dataLength: number,
   layout: Iso9660ExtentLayout,
   dataLengthDisagreements: readonly Iso9660DataLengthDisagreement[],
+  alternateNames: boolean,
 ): Iso9660Member => {
   const decoded = decodeIdentifier(first, joliet);
   const directory = (first.flags & ISO9660_FLAG_DIRECTORY) !== 0;
+  const alternate =
+    alternateNames && first.systemUse !== undefined
+      ? suspAlternateName(first.systemUse, first.offset)
+      : { name: undefined, limitations: [] };
   return {
     recordOffset: first.offset,
     ...decoded,
     name: memberName(decoded.identifier, directory),
+    alternateName: alternate.name,
+    alternateNameLimitations: alternate.limitations,
     directory,
     flags: first.flags,
     recordingDate: first.recordingDate,
@@ -203,6 +221,8 @@ const memberOf = (
  * inside a single `next()`.
  * Disagreements in the opening pair are observed separately because those
  * records describe directory links rather than listed members.
+ * A primary-tree member carrying a Rock Ridge `NM` entry reports that
+ * alternate name; the Joliet tree reports none.
  */
 export function* groupIso9660Members(
   steps: Iterable<Iso9660DirectoryStep>,
@@ -213,6 +233,9 @@ export function* groupIso9660Members(
     role: "." | "..",
   ) => void,
 ): Generator<Iso9660Member | undefined> {
+  // Rock Ridge entries sit in primary-tree records only; a Joliet tree keeps
+  // its identifiers and writes none.
+  const alternateNames = !joliet;
   let first: Iso9660DirectoryRecord | undefined;
   let extents: Iso9660Extent[] = [];
   let dataLength = 0;
@@ -265,7 +288,15 @@ export function* groupIso9660Members(
       yield undefined;
       continue;
     }
-    yield memberOf(first, joliet, extents, dataLength, layout, disagreements);
+    yield memberOf(
+      first,
+      joliet,
+      extents,
+      dataLength,
+      layout,
+      disagreements,
+      alternateNames,
+    );
     first = undefined;
     extents = [];
     dataLength = 0;

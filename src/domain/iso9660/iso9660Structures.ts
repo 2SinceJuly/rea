@@ -4,6 +4,12 @@ import {
   type ArtifactReaderLimitParameter,
 } from "../artifactReaderLimits.js";
 import { decodeIso9660RecordDate } from "./iso9660Dates.js";
+import {
+  parseSuspArea,
+  suspDeclared,
+  suspRockRidge,
+  type Iso9660SuspArea,
+} from "./iso9660Susp.js";
 import type { Result } from "../result.js";
 import {
   captureParseFailure,
@@ -126,6 +132,12 @@ export interface Iso9660DirectoryRecord {
   readonly interleaveGapSize: number;
   readonly volumeSequenceNumber: number;
   readonly identifier: Buffer;
+  /**
+   * The record's System Use Area parsed as SUSP entries: the `.` record's
+   * area opens with the `SP` declaration, later records with a Rock Ridge
+   * entry. `undefined` when the area has neither.
+   */
+  readonly systemUse: Iso9660SuspArea | undefined;
 }
 
 export type Iso9660ExtentLayout = "contiguous" | "fragmented" | "interleaved";
@@ -335,7 +347,32 @@ export const iso9660DirectoryRecordAt = (
     identifier: Buffer.from(
       bytes.subarray(at + ISO9660_DIRECTORY_RECORD_HEADER_BYTES, identifierEnd),
     ),
+    // SUSP entries follow the identifier and its padding byte; `identifierEnd`
+    // stops at the identifier, so the padding byte is stepped over here.
+    systemUse: systemUseOf(
+      bytes.subarray(identifierEnd + (padded ? 1 : 0)),
+      base + identifierEnd + (padded ? 1 : 0),
+      identifierLength === 1 && bytes[at + 33] === 0,
+    ),
   };
+};
+
+/**
+ * One record's System Use Area parsed as SUSP entries. An area that neither
+ * declares SUSP nor opens with a Rock Ridge entry is left `undefined`:
+ * following plain system-use bytes as SUSP would misread them.
+ */
+const systemUseOf = (
+  bytes: Buffer,
+  offset: number,
+  selfRecord: boolean,
+): Iso9660SuspArea | undefined => {
+  if (bytes.length === 0) return undefined;
+  // The `.` record declares the area with `SP`; later records open with a
+  // Rock Ridge entry directly. Other leading bytes are not SUSP.
+  if (selfRecord ? !suspDeclared(bytes) : !suspRockRidge(bytes))
+    return undefined;
+  return parseSuspArea(bytes, offset);
 };
 
 /** The self (`.`, identifier 0x00) and parent (`..`, 0x01) records every directory opens with. */

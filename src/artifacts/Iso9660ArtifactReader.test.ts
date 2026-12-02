@@ -479,6 +479,36 @@ it("lists a primary identifier with bytes above 0x7F with an undeclared-charset 
   expect(byPath.get("plain.txt")?.limitations).toEqual([]);
 });
 
+it("lists a Rock Ridge alternate name, keeping the primary identifier as source_path", async () => {
+  const rockRidge: readonly Iso9660FixtureFile[] = [
+    {
+      path: "installer-release-notes.txt",
+      bytes: Buffer.from("release notes\n"),
+      primaryIdentifier: "INSTALLE.TXT;1",
+      alternateName: "installer-release-notes.txt",
+    },
+    {
+      path: "plain.txt",
+      bytes: Buffer.from("no alternate\n"),
+      primaryIdentifier: "PLAIN.TXT;1",
+    },
+  ];
+  const { entries } = await listing(
+    await writeCarrier("rockridge.iso", buildIso9660Image({ files: rockRidge }).bytes),
+  );
+  const notes = entries.find(
+    (entry) => entry.path === "installer-release-notes.txt",
+  );
+  expect(notes).toMatchObject({ kind: "file", sourcePath: "INSTALLE.TXT;1" });
+  expect(notes?.formatMetadata).toMatchObject({
+    alternate_name: "installer-release-notes.txt",
+    identifier: "INSTALLE.TXT;1",
+  });
+  // A member without an NM entry keeps its primary name and reports none.
+  const plain = entries.find((entry) => entry.path === "PLAIN.TXT");
+  expect(plain?.formatMetadata).toMatchObject({ alternate_name: null });
+});
+
 it("keeps the ISO tree when a file inside the first MiB is a UEFI firmware volume", async () => {
   // File extents are sector-aligned, so a whole aligned FFS2 volume sits in
   // the first MiB where the whole-file UEFI probe would otherwise admit it.

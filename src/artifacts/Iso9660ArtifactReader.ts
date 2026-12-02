@@ -3,6 +3,7 @@ import type { Readable } from "node:stream";
 import { setImmediate } from "node:timers/promises";
 
 import { artifactExpansionBudgetBytes } from "../domain/artifactExpansionBudget.js";
+import { admitsCanonicalPathSyntax } from "../domain/artifactPathSyntax.js";
 import {
   DEFAULT_ISO9660_READER_LIMITS,
   type Iso9660ReaderLimits,
@@ -27,6 +28,7 @@ import {
   type Iso9660Extent,
   type Iso9660ExtentLayout,
 } from "../domain/iso9660/iso9660Structures.js";
+import type { Iso9660SuspLimitation } from "../domain/iso9660/iso9660Susp.js";
 import {
   groupIso9660Members,
   iso9660MemberIsAssociated,
@@ -399,8 +401,22 @@ class IsoTree {
       used,
       member.directory && directory.path === "",
     );
+    // A safe alternate name is the listed segment; a name that is not one
+    // stays metadata and the primary identifier keeps its slot.
+    const alternate = isSafeAlternateName(member.alternateName)
+      ? member.alternateName
+      : undefined;
+    if (alternate !== undefined) used.delete(segment);
+    const listedSegment =
+      alternate === undefined
+        ? segment
+        : iso9660PathSegment(alternate, index, used, false).segment;
+    for (const limitation of member.alternateNameLimitations)
+      this.limitations.push(suspLimitation(limitation));
     const path =
-      directory.path === "" ? segment : `${directory.path}/${segment}`;
+      directory.path === ""
+        ? listedSegment
+        : `${directory.path}/${listedSegment}`;
     const sourcePath =
       directory.sourcePath === ""
         ? member.identifier
@@ -417,7 +433,15 @@ class IsoTree {
         ),
       ),
     );
-    this.entries.push(entryFor(member, { index, path, sourcePath, renamed }));
+    this.entries.push(
+      entryFor(member, {
+        index,
+        path,
+        sourcePath,
+        renamed: renamed || alternate !== undefined,
+        alternateName: alternate ?? null,
+      }),
+    );
     if (!member.directory) {
       this.fileCount += 1;
       if (member.layout === "interleaved") return undefined;
@@ -495,6 +519,36 @@ const parseFailure = <Kind extends ParseFailureKind>(
   return mapped instanceof Error ? mapped : failure;
 };
 
+/**
+ * A Rock Ridge name is listed when it is a path segment this inventory can
+ * carry: non-empty, without a separator or control character. Otherwise the
+ * primary identifier stays and the alternate name is metadata only.
+ */
+const isSafeAlternateName = (name: string | undefined): name is string =>
+  name !== undefined &&
+  name.length > 0 &&
+  name !== "." &&
+  name !== ".." &&
+  !name.includes("/") &&
+  ![...name].some((character) => {
+    const code = character.codePointAt(0)!;
+    return code < 0x20 || code === 0x7f;
+  }) &&
+  admitsCanonicalPathSyntax(name);
+
+const suspLimitation = (limitation: Iso9660SuspLimitation): string => {
+  switch (limitation.kind) {
+    case "overrun":
+      return `ISO 9660 System Use Area entry at byte ${String(limitation.offset)} overruns its record; the entries after it were not read.`;
+    case "unnamedAlternate":
+      return `ISO 9660 System Use Area entry at byte ${String(limitation.offset)} carries a Rock Ridge name for . or .., which names no listed member.`;
+    case "alternateNotUtf8":
+      return `Rock Ridge alternate name at byte ${String(limitation.offset)} is not UTF-8 text; the primary identifier is listed.`;
+    case "continuationNotFollowed":
+      return `ISO 9660 System Use Area at byte ${String(limitation.offset)} continues in another image area, which this reader does not follow.`;
+  }
+};
+
 const dataLengthLimitation = (
   { recordOffset, littleEndian, bigEndian }: Iso9660DataLengthDisagreement,
   subject = "entry",
@@ -508,11 +562,13 @@ const entryFor = (
     path,
     sourcePath,
     renamed,
+    alternateName,
   }: {
     readonly index: number;
     readonly path: string;
     readonly sourcePath: string;
     readonly renamed: boolean;
+    readonly alternateName: string | null;
   },
 ): IsoEntry => {
   const first = member.extents[0]!;
@@ -558,6 +614,7 @@ const entryFor = (
       kind: "iso9660-entry",
       index,
       identifier: member.identifier,
+      alternate_name: alternateName,
       extent_location: first.location,
       extended_attribute_length: first.extendedAttributeLength,
       extent_count: member.extents.length,
