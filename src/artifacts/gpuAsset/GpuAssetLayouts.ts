@@ -40,10 +40,19 @@ const DXGI_BLOCK_BYTES = new Map<number, number>([
     (id) => [id, 16] as const,
   ),
 ]);
+const dxgiRange = (first: number, last: number): number[] =>
+  Array.from({ length: last - first + 1 }, (_, index) => first + index);
+// Formats with a fixed number of bytes per texel. R1_UNORM, the packed 2x1
+// R8G8_B8G8/G8R8_G8B8 formats and planar video formats are not listed.
 const DXGI_PIXEL_BYTES = new Map<number, number>([
-  ...[1, 2, 3, 4].map((id) => [id, 16] as const),
-  ...[9, 10, 11, 12, 13, 14].map((id) => [id, 8] as const),
-  ...[27, 28, 29, 30, 31, 32, 87, 91].map((id) => [id, 4] as const),
+  ...dxgiRange(1, 4).map((id) => [id, 16] as const),
+  ...dxgiRange(5, 8).map((id) => [id, 12] as const),
+  ...dxgiRange(9, 22).map((id) => [id, 8] as const),
+  ...[...dxgiRange(23, 47), 67, ...dxgiRange(87, 93)].map(
+    (id) => [id, 4] as const,
+  ),
+  ...[...dxgiRange(48, 59), 85, 86, 115].map((id) => [id, 2] as const),
+  ...dxgiRange(60, 65).map((id) => [id, 1] as const),
 ]);
 const DXGI_NAMES = new Map<number, string>([
   [2, "R32G32B32A32_FLOAT"],
@@ -67,13 +76,6 @@ const DXGI_NAMES = new Map<number, string>([
   [98, "BC7_UNORM"],
   [99, "BC7_UNORM_SRGB"],
 ]);
-/**
- * Lowest and highest DXGI formats with a derived unit (R32G32B32A32_* through
- * BC7_*_SRGB). An unlisted format inside this span still describes a surface
- * of at least one byte per pixel or block: its size is not modeled here, but
- * a surface still needs payload bytes.
- */
-const DXGI_FORMAT_SPAN: readonly [number, number] = [1, 99];
 const FOURCC_BLOCK_BYTES = new Map<string, number>([
   ["DXT1", 8],
   ["DXT2", 16],
@@ -203,23 +205,15 @@ export const ddsLayout = (
       `DDS payload holds ${String(payloadBytes)} byte(s) but its declared dimensions, mips and format need ${String(expected)}; the file is ${extent === "truncated" ? "truncated" : "followed by undeclared bytes"}.`,
     );
   }
-  if (expected === null) {
-    // A surface in the listed DXGI span, or a pixel format in any of the
-    // uncompressed alpha/colour bits, needs some payload. When none of its
-    // bytes are present the file is truncated even if the exact size is not
-    // derived. An unlisted FourCC may name a format that stores no pixels
-    // (a DX10 variant), so only a declared DXGI surface counts here.
-    const surface =
-      dx10 !== null
-        ? dx10.dxgi_format >= DXGI_FORMAT_SPAN[0] &&
-          dx10.dxgi_format <= DXGI_FORMAT_SPAN[1]
-        : fourCc === null && (pfFlags & DDPF_UNCOMPRESSED) !== 0;
-    if (payloadBytes === 0 && surface) {
-      extent = "truncated";
-      limitations.push(
-        "The DDS header declares a surface but the file holds no payload bytes after the header; the file is truncated.",
-      );
-    }
+  // Every DDS surface holds at least one texel, so an empty payload is short
+  // even when the format's exact size is not derived.
+  if (expected === null && payloadBytes === 0) {
+    extent = "truncated";
+    limitations.push(
+      "DDS payload holds 0 bytes but the header declares at least one texel; the file is truncated.",
+    );
+  }
+  if (expected === null)
     limitations.push(
       mips === undefined
         ? `The DDS header declares ${String(declaredMips)} mip levels, more than ${String(MAX_LEVELS)}; the payload size was not derived.`
@@ -227,7 +221,6 @@ export const ddsLayout = (
           ? "The DDS rows are padded to a declared pitch; the payload size was not derived."
           : "The DDS payload size was not derived for this pixel format; payload bytes are listed but not checked against the declared dimensions.",
     );
-  }
   return {
     metadata: {
       kind: "dds",
