@@ -344,6 +344,16 @@ export const documentationSections = [
         route: "/firmware-architecture-candidates",
       },
       {
+        text: "Firmware MMIO access disassembly",
+        source: "guides/firmware/firmware-mmio.md",
+        route: "/firmware-mmio",
+      },
+      {
+        text: "Non-MMIO hardware instruction channels",
+        source: "guides/firmware/hardware-instruction-channels.md",
+        route: "/hardware-instruction-channels",
+      },
+      {
         text: "Android OTA update payloads",
         source: "guides/firmware/android-ota-payload.md",
         route: "/android-ota-payload",
