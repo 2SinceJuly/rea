@@ -104,6 +104,7 @@ export const PE_OVERLAY_LEADING_FORMATS = [
   "qualcomm-mbn",
   "apple-img4",
   "mql-program",
+  "chromium-pak",
   "ntfs-mft",
   "plist",
   "tar",

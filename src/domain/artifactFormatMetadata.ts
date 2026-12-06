@@ -118,6 +118,10 @@ import {
   mqlProgramEntryMetadataSchema,
   mqlProgramMetadataSchema,
 } from "./formatMetadata/mqlProgramMetadata.js";
+import {
+  chromiumPakEntryMetadataSchema,
+  chromiumPakMetadataSchema,
+} from "./formatMetadata/chromiumPakMetadata.js";
 import { ndsEntryMetadataSchema, ndsMetadataSchema } from "./ndsRom.js";
 
 export const artifactFormatMetadataSchema = z.discriminatedUnion("kind", [
@@ -182,6 +186,8 @@ export const artifactFormatMetadataSchema = z.discriminatedUnion("kind", [
   image4MetadataSchema,
   mqlProgramMetadataSchema,
   mqlProgramEntryMetadataSchema,
+  chromiumPakMetadataSchema,
+  chromiumPakEntryMetadataSchema,
   mcubootMetadataSchema,
   mcubootEntryMetadataSchema,
   qualcommMbnMetadataSchema,
@@ -524,6 +530,22 @@ const declarationsByKind: {
       role === "body"
         ? undefined
         : { name, resource_kind, record_index, unpacked_size },
+  },
+  "chromium-pak":
+    "Its fields come from the pack's own header and index tables, which content comparison covers.",
+  /**
+   * A resource's ID, alias target and table position live in the index tables,
+   * outside the stored payload that content comparison hashes. The codec and a
+   * brotli size are declarations read from the payload's leading bytes.
+   */
+  "chromium-pak-entry": {
+    declaration: ({ role, resource_id, alias_of, codec, declared_size }) => ({
+      role,
+      resource_id,
+      alias_of,
+      codec,
+      declared_size,
+    }),
   },
   "apple-img4-entry":
     "Role, encryption and compression restate the entry path and the root facts; decoded is always false.",

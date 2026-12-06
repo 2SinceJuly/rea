@@ -315,6 +315,7 @@ export interface ArtifactReader {
     | "qualcomm-mbn"
     | "apple-img4"
     | "mql-program"
+    | "chromium-pak"
     | "esp8266-image"
     | "ntfs-mft"
     | "systemd-journal"

@@ -37,6 +37,7 @@ import { hasQualcommMbnHeader } from "./qualcommMbnImage.js";
 import { hasUImageMagic } from "./uimageFormat.js";
 import { hasBfltMagic } from "./bfltExecutable.js";
 import { hasMqlProgramMagic } from "./mqlProgram.js";
+import { hasChromiumPakLayout } from "./chromiumPak.js";
 import { hasNroMagic, hasNsoMagic } from "./switchExecutable.js";
 import { hasUnityFsHeader } from "./unityfsFormat.js";
 import { hasMftFileRecordHeader } from "./windows/ntfsMft.js";
@@ -125,6 +126,7 @@ export type RecognizedArtifactFormat = Extract<
   | "qualcomm-mbn"
   | "apple-img4"
   | "mql-program"
+  | "chromium-pak"
   | "ntfs-mft"
   | "systemd-journal"
   | "auditd-log"
@@ -278,6 +280,13 @@ export const ARTIFACT_FORMAT_RECOGNIZERS: readonly ArtifactFormatRecognizer[] =
       (prefix) => hasWxapkgEncryptedMagic(prefix) || hasWxapkgHeader(prefix),
     ),
     when("apple-img4", hasImage4Prefix),
+    // No magic: a version 4 or 5 header whose resource table and first offset
+    // place the data exactly after the tables. A non-executable check keeps a
+    // Mach-O or PE header from being misread as a pack.
+    ({ prefix, fileSize }) =>
+      hasChromiumPakLayout(prefix) && !claimsExecutableHeader(prefix, fileSize)
+        ? { state: "recognized", format: "chromium-pak" }
+        : undefined,
     when("mql-program", hasMqlProgramMagic),
     // An invalid tar header is refused only after those magics: their own
     // content can hold `ustar` at 257 without a valid tar checksum.
