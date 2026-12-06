@@ -13,6 +13,23 @@ own APK path and explicit selectors; do not open a native session first.
 Choose an `overload_index` from the class inventory when methods are ambiguous
 instead of guessing.
 
+Since 7.0, package and class summaries replace declaration lists with counts:
+`inspect_android_package` returns component counts instead of component rows,
+and `inspect_android_class` returns counts and overloaded method names instead
+of the full member list. This is not a loss of data. Page the full detail with
+the `android` view's `components` facet for package components, or the
+`android-class` view for methods, fields, inner classes or mapping symbols; pass
+`normalized_result.parent_evidence_id` to `inspect_analysis_view` for later
+pages. Request `detail: "complete"` only when every row must travel inline.
+An omitted `detail` returns complete Evidence when it fits the agent result
+budget, else the retained summary.
+
+`search_android_classes` defaults to 256 matches and `inspect_elf_unwind_ranges`
+to 64 ranges. Follow the reported `next_offset` (or pass an explicit `limit`) to
+page past the default; do not read a short first page as the whole inventory.
+Parameter-budget failures report the edit through `details.limit` and
+`details.refusal`; retry after changing the named parameter.
+
 For JNI implementations, discover `inspect_android_jni_bindings`. Select raw
 DEX class/method identities and optional descriptors, ABI or logical library
 paths. Prefer `detail: "summary"`; complete Evidence remains retained and

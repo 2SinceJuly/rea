@@ -114,6 +114,44 @@ is not a recommendation to change it. Do not invent a setting. Host memory and
 - `invalid_request`: correct the reported fields from the current schema. Do
   not repeat the unchanged call.
 
+## Recover from a target failure
+
+When REA cannot read the selected file, the result is a target failure, not a
+connection problem: `isError: true` with `details.failure_kind` identifying why.
+It is still a `tools/call` result, never a JSON-RPC error. Branch on
+`failure_kind`, not on `message` or `details.reason`, and do not read the
+removed `details.format_failure`. Read `details.path` for the file at fault and
+`details.reason` for its diagnosis.
+
+- `unsupported_target` (kinds `unrecognized`, `unsupported`, `malformed`,
+  `truncated`): the caller cannot use the target as it stands. `malformed` and
+  `truncated` now commonly arrive as `unsupported_target`; use
+  `failure_kind` to tell them apart. For `truncated`, re-acquire the complete
+  file instead of padding or cutting the bytes. `retry_class` is `never`.
+- `target_integrity_mismatch` (kind `integrity`): the bytes contradict a
+  checksum or digest they declare. Get a fresh copy, or keep the observed bytes
+  with `integrity_policy=record-and-continue` where it is offered. Not
+  retryable unchanged.
+- `artifact_changed` (kind `changed`): the file changed while it was read.
+  Retry once it is stable or copy it first; `retry_class` is `same_call` and
+  `retryable` is `true`. A selected target that no longer matches the one the
+  session opened reports `artifact_operation_failed` (or
+  `integrity_check: admitted-identity`) and is non-retryable until you reopen
+  the target; use `details.integrity_check` to name the failed check.
+- `partial` (kind `limit` work stopped at a result limit): page the retained
+  view or raise the reported limit. Not the same as `truncated`, whose bytes
+  end early.
+- `host_io_failed` (kind `io`): a transient errno reports `retry_class:
+  same_call` — retry with backoff. Otherwise check the device and file.
+
+`retry_class` is the field every REA error reports; `retryable` is `true`
+exactly when it is `same_call`. An earlier release also reported a separate
+`retry` field on target failures (`backoff`, `after_change`, `none`). It is
+removed: read `retry_class` (`backoff` is `same_call`, `after_change` is
+`change_first`, `none` is `never`). See
+[target failures](https://github.com/morluto/rea/blob/main/docs/reference/target-failures.md)
+for the full kind table and migration notes.
+
 ## REA installed as a client plugin
 
 A Claude Code, Codex, or Cursor Marketplace plugin owns its `rea` server and

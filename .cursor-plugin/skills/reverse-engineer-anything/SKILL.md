@@ -41,6 +41,17 @@ When the MCP connection drops, REA could not start, or a call returns
 follow its [recovery ladder](references/connection-and-recovery.md#recovery-ladder)
 before retrying, restarting or repairing.
 
+When a call cannot read the selected file, the result is a target failure, not a
+connection problem. Read `details.failure_kind`, `details.path` and
+`details.reason`, branch on `failure_kind`, and do not read the removed
+`details.format_failure`. `malformed` and `truncated` now commonly report
+`unsupported_target`, and a file that changed during a read reports
+`artifact_changed` with `retry_class: "same_call"`. A failed admission identity
+check and `target_integrity_mismatch` are not retryable until the target is
+reopened or replaced. Follow the guide's
+[target-failure recovery](references/connection-and-recovery.md#recover-from-a-target-failure)
+before repeating or repairing.
+
 Choose the installation owner before repairing registration. Plugin installs use
 [plugin recovery](references/connection-and-recovery.md#rea-installed-as-a-client-plugin);
 only setup-owned registrations use the guide's
@@ -128,6 +139,9 @@ explicit path or endpoint and do not need it.
   type and never deserialized. See
   [.NET resource sets](https://github.com/morluto/rea/blob/main/docs/guides/managed/dotnet-resources.md).
 - UEFI firmware volumes and NVAR stores: use bundled `inspect_artifact`.
+  For UEFI inspection or extraction over MCP, pass `detail: "complete"` to get
+  every volume, file, section or extraction entry inline; the default summary
+  returns counts and the retained views page the full maps and manifests.
   For external firmware scanning or extraction on Linux, use
   `inspect_firmware_regions` or `extract_firmware` with caller-supplied
   Binwalk or Unblob. Extraction needs a caller-selected new absolute output
