@@ -57,6 +57,7 @@ import { NdsRomArtifactReader } from "./NdsRomArtifactReader.js";
 import { Iso9660ArtifactReader } from "./Iso9660ArtifactReader.js";
 import { Image4ArtifactReader } from "./Image4ArtifactReader.js";
 import { MqlProgramArtifactReader } from "./MqlProgramArtifactReader.js";
+import { ChromiumPakArtifactReader } from "./ChromiumPakArtifactReader.js";
 import { QualcommMbnArtifactReader } from "./QualcommMbnArtifactReader.js";
 import { HexRecordArtifactReader } from "./HexRecordArtifactReader.js";
 import { MachOSliceArtifactReader } from "./MachOSliceArtifactReader.js";
@@ -835,6 +836,13 @@ const NON_ZIP_FORMATS = {
         sourceOf(options),
         options.readerLimits?.expanded_bytes,
       ),
+  }),
+  "chromium-pak": container("chromium-pak", {
+    ...EXTRACTABLE_ROLE_CONTAINER,
+    readerLimitation:
+      "Chromium data pack inventory reports the version, encoding, resource and alias counts, and one stored byte range per resource and alias. The codec is named from each resource's leading bytes; REA does not decompress, transcode or interpret the resource contents, and does not map resource IDs to grit names.",
+    createReader: (path, options) =>
+      new ChromiumPakArtifactReader(path, sourceOf(options)),
   }),
   mcuboot: container("mcuboot", {
     roleContainer: true,

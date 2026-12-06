@@ -134,6 +134,7 @@ const TARGETS: TargetFixtures = {
   "qualcomm-mbn": { ...archive, format: "qualcomm-mbn" },
   "apple-img4": { ...archive, format: "apple-img4" },
   "mql-program": { ...archive, format: "mql-program" },
+  "chromium-pak": { ...archive, format: "chromium-pak" },
   "android-ota-payload": { ...archive, format: "android-ota-payload" },
   "android-vbmeta": { ...archive, format: "android-vbmeta" },
   "android-sparse-image": { ...archive, format: "android-sparse-image" },

@@ -53,6 +53,7 @@ export const BINARY_TARGET_FORMAT_KINDS = {
   "qualcomm-mbn": "archive",
   "apple-img4": "archive",
   "mql-program": "archive",
+  "chromium-pak": "archive",
   dmg: "archive",
   pkg: "archive",
   "intel-hex": "archive",
