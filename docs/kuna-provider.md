@@ -36,6 +36,13 @@ export REA_KUNA_COMMAND=/absolute/path/to/kuna
 rea doctor --provider kuna
 ```
 
+`REA_KUNA_COMMAND` can also be saved with
+`rea config --set REA_KUNA_COMMAND=/absolute/path/to/kuna`, so a plugin install
+without a `rea setup` registration does not need a client-wide environment
+variable; as with the other provider paths, an environment value still wins over
+the saved one. A relative value is refused before it is written and stays with
+the Kuna provider's own admission when it comes from the environment.
+
 Doctor and runtime share one readiness decision: valid Kuna settings and a
 `REA_KUNA_COMMAND` that is an executable regular file. Doctor reports it as the
 `installation` check, and the provider is available when it passes. Doctor also

@@ -102,6 +102,27 @@ describe("parseUserConfig", () => {
     expect(parseConfig({ REA_WABT_BIN_DIRECTORY: "wabt/bin" }).ok).toBe(true);
   });
 
+  it("accepts REA_KUNA_COMMAND like the other provider-owned executable paths", () => {
+    expect(parseUserConfig({ REA_KUNA_COMMAND: "/opt/kuna/bin/kuna" })).toEqual({
+      ok: true,
+      value: { REA_KUNA_COMMAND: "/opt/kuna/bin/kuna" },
+    });
+  });
+
+  it("refuses to save a relative REA_KUNA_COMMAND that the Kuna lane leaves to its own admission", () => {
+    expect(parseUserConfig({ REA_KUNA_COMMAND: "kuna/bin/kuna" })).toEqual({
+      ok: false,
+      error: expect.objectContaining({
+        settings: [
+          { setting: "REA_KUNA_COMMAND", constraint: "must be absolute" },
+        ],
+      }),
+    });
+    // The environment value stays with the Kuna provider, whose own
+    // open_options_invalid diagnostic does not disable unrelated tools.
+    expect(parseConfig({ REA_KUNA_COMMAND: "kuna/bin/kuna" }).ok).toBe(true);
+  });
+
   it("rejects non-string values", () => {
     const parsed = parseUserConfig({ GHIDRA_INSTALL_DIR: 42 });
     expect(parsed.ok).toBe(false);

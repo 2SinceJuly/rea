@@ -396,6 +396,53 @@ cliTest(
   },
 );
 
+cliTest(
+  "persists REA_KUNA_COMMAND from the config command",
+  async ({ cli }) => {
+    const home = await createTestTempDirectory("rea-user-config-kuna-");
+    const xdg = join(home, "xdg");
+    const saved = join(home, "kuna", "bin", "kuna");
+    const environment: NodeJS.ProcessEnv = {
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: xdg,
+      REA_KUNA_COMMAND: undefined,
+    };
+    const run = (arguments_: readonly string[]) =>
+      cli.run({
+        arguments: arguments_,
+        cwd: home,
+        environment,
+        freshProcess: true,
+      });
+
+    const set = await run([
+      "config",
+      "--set",
+      `REA_KUNA_COMMAND=${saved}`,
+      "--json",
+    ]);
+    expect(set.exitCode, [set.stdout, set.stderr].join("\n")).toBe(0);
+    expect(
+      (await run(["config", "--get", "REA_KUNA_COMMAND", "--json"])).json,
+    ).toMatchObject({ value: saved, source: "config" });
+
+    const relative = await run([
+      "config",
+      "--set",
+      "REA_KUNA_COMMAND=relative/kuna",
+      "--json",
+    ]);
+    expect(relative.exitCode).toBe(1);
+    expect(relative.json).toMatchObject({
+      code: "configuration_invalid",
+      details: {
+        settings: [expect.objectContaining({ setting: "REA_KUNA_COMMAND" })],
+      },
+    });
+  },
+);
+
 cliTest.skipIf(process.platform === "win32")(
   "refuses a saved configuration FIFO during reads and edits without waiting for a writer",
   async ({ cli, processes }) => {
