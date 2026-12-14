@@ -144,6 +144,13 @@ test("recognizes an oversized first event and inventories only admitted lines", 
   const admitted = JSON.stringify({
     auditID: "admitted",
     stage: "ResponseComplete",
+    user: { username: "caller", groups: ["staff"] },
+    impersonatedUser: {
+      username: "system:serviceaccount:demo:reader",
+      groups: ["system:serviceaccounts"],
+      extra: { scope: ["private-extra"] },
+    },
+    requestObject: { impersonatedUser: { username: "private-body" } },
     stageTimestamp: "2026-11-20T10:00:01.000007Z",
   });
   await writeFile(path, `${oversized}\n${admitted}\n`);
@@ -152,9 +159,9 @@ test("recognizes an oversized first event and inventories only admitted lines", 
     arguments: ["inspect-artifact", path, "--json"],
   });
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(
-    readInventory(result.json).occurrences[0]?.format_metadata,
-  ).toMatchObject({
+  const metadata = readInventory(result.json).occurrences[0]?.format_metadata;
+  expect(JSON.stringify(metadata)).not.toContain("private-");
+  expect(metadata).toMatchObject({
     kind: "kubernetes-audit-log",
     line_bytes_limit: defaultLineBytes,
     event_count: 1,
@@ -163,6 +170,10 @@ test("recognizes an oversized first event and inventories only admitted lines", 
     events: [
       {
         audit_id: "admitted",
+        username: "caller",
+        user_groups: ["staff"],
+        impersonated_username: "system:serviceaccount:demo:reader",
+        impersonated_user_groups: ["system:serviceaccounts"],
         stages: [
           {
             source_range: {

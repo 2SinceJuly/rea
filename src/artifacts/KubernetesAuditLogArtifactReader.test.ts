@@ -378,6 +378,7 @@ it.each(["audit.k8s.io/v0", null])(
         stage: "RequestReceived",
         requestURI: "/api/v1/pods",
         verb: "list",
+        impersonatedUser: { username: "unknown", groups: ["unknown"] },
         responseStatus: { code: 200 },
         requestReceivedTimestamp: "2026-11-20T10:00:00Z",
         stageTimestamp: "2026-11-20T10:00:01Z",
@@ -391,6 +392,8 @@ it.each(["audit.k8s.io/v0", null])(
     ]);
     expect(event?.request_uri).toBeNull();
     expect(event?.verb).toBeNull();
+    expect(event?.impersonated_username).toBeNull();
+    expect(event?.impersonated_user_groups).toBeNull();
     expect(event?.response_code).toBeNull();
     expect(event?.stages[0]).toMatchObject({
       request_received_timestamp: null,
@@ -412,6 +415,7 @@ it("reads request fields from the first modelled stage of a mixed-version auditI
         stage: "RequestReceived",
         verb: "delete",
         requestURI: "/secret",
+        impersonatedUser: { username: "unsupported" },
         requestReceivedTimestamp: "2026-11-20T10:00:00Z",
       }),
       JSON.stringify({
@@ -420,6 +424,7 @@ it("reads request fields from the first modelled stage of a mixed-version auditI
         stage: "ResponseComplete",
         verb: "get",
         requestURI: "/api/v1/pods",
+        impersonatedUser: { username: "delegate", groups: [] },
         responseStatus: { code: 403 },
         requestReceivedTimestamp: "2026-11-20T10:00:01Z",
       }),
@@ -448,6 +453,8 @@ it("reads request fields from the first modelled stage of a mixed-version auditI
     unsupported_version: true,
     verb: "get",
     request_uri: "/api/v1/pods",
+    impersonated_username: "delegate",
+    impersonated_user_groups: [],
     response_code: 403,
     response_code_line: 2,
   });
@@ -500,6 +507,8 @@ it("reads an optional field it did not get as null, not as empty text", async ()
   expect(event?.verb).toBeNull();
   expect(event?.username).toBeNull();
   expect(event?.user_groups).toBeNull();
+  expect(event?.impersonated_username).toBeNull();
+  expect(event?.impersonated_user_groups).toBeNull();
   expect(event?.source_ips).toBeNull();
   expect(event?.resource).toBeNull();
   expect(event?.response_code).toBeNull();
@@ -509,6 +518,60 @@ it("reads an optional field it did not get as null, not as empty text", async ()
 it("preserves explicitly empty groups and source IP arrays", async () => {
   const metadata = await metadataOf(auditEvent({ groups: [], sourceIPs: [] }));
   expect(metadata.events[0]).toMatchObject({ user_groups: [], source_ips: [] });
+});
+
+it("keeps duplicate and malformed identity fields separate, including their budget marks", async () => {
+  const long = "x".repeat(140_000);
+  const metadata = await metadataOf(
+    [
+      `{"auditID":"replace","stage":"RequestReceived","impersonatedUser":{"username":"${long}","groups":["${long}"]},"user":{"username":"reader","groups":["staff"]},"impersonatedUser":{"groups":["a",null]}}`,
+      `{"auditID":"omit","stage":"ResponseStarted","impersonatedUser":{"username":"${long}","groups":["ops"]},"user":{"username":"caller"}}`,
+      `{"auditID":"retain","stage":"Panic","user":{"groups":["${long}"]},"impersonatedUser":{"username":"guest","groups":["readers"]}}`,
+    ].join("\n"),
+  );
+  expect(metadata.events).toMatchObject([
+    {
+      username: "reader",
+      user_groups: ["staff"],
+      impersonated_username: null,
+      impersonated_user_groups: null,
+      request_fields_omitted: false,
+    },
+    {
+      username: "caller",
+      impersonated_username: null,
+      impersonated_user_groups: ["ops"],
+      request_fields_omitted: true,
+    },
+    {
+      user_groups: null,
+      impersonated_username: "guest",
+      impersonated_user_groups: ["readers"],
+      request_fields_omitted: true,
+    },
+  ]);
+});
+
+it("shares the request text allowance across both identities", async () => {
+  const group = "g".repeat(40_000);
+  const metadata = await metadataOf(
+    JSON.stringify({
+      apiVersion: "audit.k8s.io/v1beta1",
+      auditID: "budget",
+      stage: "ResponseComplete",
+      impersonatedUser: { username: "delegate", groups: [group] },
+      user: { username: "caller", groups: [group] },
+      responseStatus: { code: 403 },
+    }),
+  );
+  expect(metadata.events[0]).toMatchObject({
+    username: "caller",
+    user_groups: [group],
+    impersonated_username: "delegate",
+    impersonated_user_groups: null,
+    request_fields_omitted: true,
+    response_code: 403,
+  });
 });
 
 it("locates the original bytes and preserves distinct timestamp text for the same millisecond", async () => {

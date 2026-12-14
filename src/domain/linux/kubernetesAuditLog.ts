@@ -124,15 +124,15 @@ const isUnsupportedVersion = (value: unknown): boolean =>
   value !== undefined &&
   (typeof value !== "string" || !AUDIT_VERSIONS.includes(value));
 
-/** Interpreted request fields from the first line of a sampled auditID. */
-const summarizeEvent = (
+/** Request fields come from the first stage with a modelled API version. */
+const requestFields = (
   event: Record<string, unknown> | undefined,
-  auditId: string,
-  stageRecord: KubernetesAuditStageRecord,
-  unsupported: boolean,
   fieldBudget: Budget,
-): KubernetesAuditEventSummary => {
+) => {
   const user = isRecord(event?.user) ? event.user : undefined;
+  const impersonated = isRecord(event?.impersonatedUser)
+    ? event.impersonatedUser
+    : undefined;
   const object = isRecord(event?.objectRef) ? event.objectRef : undefined;
   let requestFieldsOmitted = false;
   const reserve = (bytes: number): boolean => {
@@ -154,7 +154,6 @@ const summarizeEvent = (
     return reserve(bytes) ? valid.slice() : null;
   };
   return {
-    audit_id: auditId,
     request_uri: text(event?.requestURI),
     verb: text(event?.verb),
     username: text(user?.username),
@@ -164,14 +163,9 @@ const summarizeEvent = (
     resource: text(object?.resource),
     namespace: text(object?.namespace),
     object_name: text(object?.name),
-    response_code: stageRecord.response_code,
-    response_code_line:
-      stageRecord.response_code === null ? null : stageRecord.line,
-    stages: [stageRecord],
-    omitted_stage_lines: 0,
+    impersonated_username: text(impersonated?.username),
+    impersonated_user_groups: list(impersonated?.groups),
     request_fields_omitted: requestFieldsOmitted,
-    depth_limited: false,
-    unsupported_version: unsupported,
   };
 };
 
@@ -326,7 +320,7 @@ class KubernetesAuditScanner extends AuditLogLines {
         "some sampled timestamp strings exceeded the text budget. Use the stage source ranges to read the original lines",
       );
     limitations.push(
-      "events are inventoried by the declared request, user, object reference and response code: request and response object bodies, annotations, impersonation metadata and audit policy are not interpreted, and the log is not treated as complete or authentic",
+      "original and impersonated usernames and groups are reported only where declared. User IDs, extra attributes, request and response object bodies, annotations and audit policy are not interpreted. Source completeness and authenticity are unknown",
     );
     return limitations;
   }
@@ -453,51 +447,37 @@ class KubernetesAuditScanner extends AuditLogLines {
       response_code: suppressFields ? null : responseCode(event),
     };
     if (sampled === undefined) {
+      const fields = requestFields(
+        suppressFields ? undefined : event,
+        this.#sampleFields,
+      );
       this.#sample.set(auditId, {
-        summary: summarizeEvent(
-          suppressFields ? undefined : event,
-          auditId,
-          stageRecord,
-          unsupported,
-          this.#sampleFields,
-        ),
+        summary: {
+          audit_id: auditId,
+          ...fields,
+          response_code: stageRecord.response_code,
+          response_code_line:
+            stageRecord.response_code === null ? null : stageRecord.line,
+          stages: [stageRecord],
+          omitted_stage_lines: 0,
+          request_fields_omitted:
+            fields.request_fields_omitted || budgetOmitted,
+          depth_limited: depthLimited,
+          unsupported_version: unsupported,
+        },
         seenStages: new Set([stage]),
         fieldsRecorded: !suppressFields,
       });
-      const created = this.#sample.get(auditId);
-      if (created !== undefined && (depthLimited || budgetOmitted))
-        created.summary = {
-          ...created.summary,
-          depth_limited: created.summary.depth_limited || depthLimited,
-          request_fields_omitted:
-            created.summary.request_fields_omitted || budgetOmitted,
-        };
       return;
     }
 
     if (alreadySeen) this.#sampleDuplicateStageLines += 1;
     else sampled.seenStages.add(stage);
     if (!suppressFields && !sampled.fieldsRecorded) {
-      const filled = summarizeEvent(
-        suppressFields ? undefined : event,
-        sampled.summary.audit_id,
-        stageRecord,
-        false,
-        this.#sampleFields,
-      );
       sampled.fieldsRecorded = true;
       sampled.summary = {
         ...sampled.summary,
-        request_uri: filled.request_uri,
-        verb: filled.verb,
-        username: filled.username,
-        user_groups: filled.user_groups,
-        source_ips: filled.source_ips,
-        user_agent: filled.user_agent,
-        resource: filled.resource,
-        namespace: filled.namespace,
-        object_name: filled.object_name,
-        request_fields_omitted: filled.request_fields_omitted,
+        ...requestFields(event, this.#sampleFields),
       };
     }
     const previous = sampled.summary;

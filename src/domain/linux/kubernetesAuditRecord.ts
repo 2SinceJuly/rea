@@ -5,7 +5,7 @@ import { isHostLimitFailure } from "../parseFailure.js";
 import { detachText } from "../../kernel/detachText.js";
 
 /**
- * Containers kept for the summary are at most three deep (the record, `user`,
+ * Containers kept for the summary are at most three deep (the record, a user,
  * and `groups`). Anything deeper belongs to an ignored body. The tokenizer
  * stops there so a nested body cannot grow a value tree or the parser stack.
  */
@@ -37,9 +37,11 @@ type AuditJsonTokenizer = (
 /** Retained list text. A longer list is not stored; the field stays null. */
 const LIST_TEXT_BUDGET = 128 * 1024;
 
+type UserKey = "user" | "impersonatedUser";
 type StringList = {
   readonly kind: "strings";
-  readonly key: "list:sourceIPs" | "list:groups";
+  /** Group lists belong to the identity that declared them. */
+  readonly key: "sourceIPs" | UserKey;
   readonly values: string[];
   bytes: number;
   invalid: boolean;
@@ -48,10 +50,15 @@ type StringList = {
 type Frame =
   | { readonly kind: "root" }
   | { readonly kind: "skip" }
-  | { readonly kind: "user" }
+  | { readonly kind: UserKey }
   | { readonly kind: "objectRef" }
   | { readonly kind: "responseStatus" }
   | StringList;
+
+const isUser = (
+  frame: Frame | undefined,
+): frame is { readonly kind: UserKey } =>
+  frame?.kind === "user" || frame?.kind === "impersonatedUser";
 
 export type KubernetesAuditLineParse =
   | {
@@ -87,10 +94,12 @@ export const parseKubernetesAuditLine = (
   replayFrom?: number,
 ): KubernetesAuditLineParse => {
   const value: Record<string, unknown> = {};
-  const user: Record<string, unknown> = {};
+  const users: Record<UserKey, Record<string, unknown>> = {
+    user: {},
+    impersonatedUser: {},
+  };
   const objectRef: Record<string, unknown> = {};
   const responseStatus: Record<string, unknown> = {};
-  let sawUser = false;
   let sawObject = false;
   let sawStatus = false;
   const stack: Frame[] = [];
@@ -118,8 +127,10 @@ export const parseKubernetesAuditLine = (
     "root:verb",
     "root:userAgent",
     "user:username",
-    "list:groups",
-    "list:sourceIPs",
+    "impersonatedUser:username",
+    "user",
+    "impersonatedUser",
+    "sourceIPs",
     "object:resource",
     "object:namespace",
     "object:name",
@@ -137,16 +148,13 @@ export const parseKubernetesAuditLine = (
     frame: Frame | undefined,
   ): StringList["key"] | undefined => {
     if (frame?.kind === "root" && pendingKey === "sourceIPs")
-      return "list:sourceIPs";
-    if (frame?.kind === "user" && pendingKey === "groups") return "list:groups";
+      return "sourceIPs";
+    if (isUser(frame) && pendingKey === "groups") return frame.kind;
     return undefined;
   };
   const setList = (key: StringList["key"], list: string[] | null): void => {
-    if (key === "list:sourceIPs") value.sourceIPs = list;
-    else {
-      sawUser = true;
-      user.groups = list;
-    }
+    if (key === "sourceIPs") value.sourceIPs = list;
+    else users[key].groups = list;
   };
   const fieldKey = (): string | undefined => {
     const frame = top();
@@ -154,8 +162,8 @@ export const parseKubernetesAuditLine = (
     const listKey = listKeyOf(frame);
     if (listKey !== undefined) return listKey;
     if (frame?.kind === "root") return `root:${pendingKey}`;
-    if (frame?.kind === "user" && pendingKey === "username")
-      return "user:username";
+    if (isUser(frame) && pendingKey === "username")
+      return `${frame.kind}:username`;
     if (frame?.kind === "objectRef" && pendingKey !== undefined)
       return `object:${pendingKey}`;
     return undefined;
@@ -174,7 +182,7 @@ export const parseKubernetesAuditLine = (
     if (frame.kind === "strings") return !frame.invalid;
     if (frame.kind === "root")
       return pendingKey !== undefined && ROOT_STRINGS.has(pendingKey);
-    if (frame.kind === "user") return pendingKey === "username";
+    if (isUser(frame)) return pendingKey === "username";
     if (frame.kind === "objectRef")
       return pendingKey !== undefined && OBJECT_REF_STRINGS.has(pendingKey);
     return false;
@@ -199,9 +207,8 @@ export const parseKubernetesAuditLine = (
     const kept = detachText(entry);
     if (frame?.kind === "root" && pendingKey !== undefined)
       value[pendingKey] = kept;
-    else if (frame?.kind === "user" && pendingKey === "username") {
-      sawUser = true;
-      user.username = kept;
+    else if (isUser(frame) && pendingKey === "username") {
+      users[frame.kind].username = kept;
     } else if (
       frame?.kind === "objectRef" &&
       pendingKey !== undefined &&
@@ -215,10 +222,13 @@ export const parseKubernetesAuditLine = (
   const resetRootObject = (key: string | undefined, present: boolean) => {
     switch (key) {
       case "user":
-        sawUser = present;
-        for (const field of Object.keys(user)) delete user[field];
-        budgetOmittedFields.delete("user:username");
-        budgetOmittedFields.delete("list:groups");
+      case "impersonatedUser":
+        delete users[key].username;
+        delete users[key].groups;
+        if (present) value[key] = users[key];
+        else delete value[key];
+        budgetOmittedFields.delete(`${key}:username`);
+        budgetOmittedFields.delete(key);
         return key;
       case "objectRef":
         sawObject = present;
@@ -260,9 +270,8 @@ export const parseKubernetesAuditLine = (
     if (frame?.kind === "root" && pendingKey !== undefined) {
       if (ROOT_STRINGS.has(pendingKey)) value[pendingKey] = null;
       else if (kind === "scalar") delete value[pendingKey];
-    } else if (frame?.kind === "user" && pendingKey === "username") {
-      sawUser = true;
-      user.username = null;
+    } else if (isUser(frame) && pendingKey === "username") {
+      users[frame.kind].username = null;
     } else if (
       frame?.kind === "objectRef" &&
       pendingKey !== undefined &&
@@ -509,7 +518,6 @@ export const parseKubernetesAuditLine = (
   };
 
   const publish = (): Record<string, unknown> => {
-    if (sawUser) value.user = { ...user };
     if (sawObject) value.objectRef = { ...objectRef };
     if (sawStatus) value.responseStatus = { ...responseStatus };
     return value;

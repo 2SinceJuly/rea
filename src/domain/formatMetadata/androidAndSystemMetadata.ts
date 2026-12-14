@@ -588,6 +588,12 @@ export const kubernetesAuditLogMetadataSchema = z.strictObject({
         verb: z.string().nullable(),
         username: z.string().nullable(),
         user_groups: z.array(z.string()).nullable(),
+        // Earlier Evidence did not record the separate impersonatedUser.
+        impersonated_username: z.string().nullable().exactOptional(),
+        impersonated_user_groups: z
+          .array(z.string())
+          .nullable()
+          .exactOptional(),
         source_ips: z.array(z.string()).nullable(),
         user_agent: z.string().nullable(),
         // objectRef resource, namespace, and name are null when unstated.

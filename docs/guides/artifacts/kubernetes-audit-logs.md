@@ -39,6 +39,13 @@ Each sampled request can retain its URI, verb, user, groups, source IPs, user
 agent, resource, namespace, object name and response code. Each entry in
 `stages` identifies the stage, response code and one-based source `line`.
 
+The first stage with a supported or absent API version supplies both identities.
+`username` and `user_groups` describe the original `user`.
+`impersonated_username` and `impersonated_user_groups` describe the separate
+`impersonatedUser` recorded by the API server. A missing, malformed or
+over-budget field is `null`. An explicit empty group list stays `[]`.
+Older inventories may lack the impersonation fields entirely.
+
 Use `source_range.offset` and `source_range.length` to read that line from
 the same log. The offset counts bytes from zero, including skipped lines.
 The length includes any leading BOM, padding and the CR in CRLF. It excludes
@@ -110,7 +117,7 @@ later valid records.
 Coverage remains `unknown`. This inventory does not establish capture
 completeness, audit-policy coverage or authenticity.
 
-The reader skips unknown fields, annotations, impersonation details and
+The reader skips user IDs, extra user attributes, unknown fields, annotations and
 request/response bodies when it interprets valid records. There is no raw-record
 collection or body-inspection control. Diagnostic excerpts can include source
 text. Usernames, groups, source IPs and user agents can remain in the metadata.
