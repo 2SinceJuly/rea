@@ -90,6 +90,17 @@ export const hasBink2Header = (prefix: Uint8Array): boolean => {
   );
 };
 
+export const endsInsideBink2Magic = (
+  prefix: Uint8Array,
+  fileSize: number,
+): boolean =>
+  prefix.length > 0 &&
+  prefix.length === fileSize &&
+  prefix.length < BINK2_MAGIC.length &&
+  BINK2_MAGIC.every(
+    (byte, index) => index >= prefix.length || prefix[index] === byte,
+  );
+
 const VK_PIPELINE_CACHE_SIGNATURE = Uint8Array.of(
   VK_PIPELINE_CACHE_HEADER_SIZE,
   0,

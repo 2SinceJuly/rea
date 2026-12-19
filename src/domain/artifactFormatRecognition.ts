@@ -101,6 +101,7 @@ import {
   hasKtx2Identifier,
 } from "./gpuAssetFormats.js";
 import {
+  endsInsideBink2Magic,
   hasBink2Header,
   hasOggOpusHeader,
   hasRiffXma2Header,
@@ -269,7 +270,10 @@ export const ARTIFACT_FORMAT_RECOGNIZERS = [
       ? { state: "recognized", format: "ogg-opus" }
       : undefined,
   when("riff-xma2", hasRiffXma2Header),
-  when("bink2", hasBink2Header),
+  ({ prefix, fileSize }) =>
+    hasBink2Header(prefix) || endsInsideBink2Magic(prefix, fileSize)
+      ? { state: "recognized", format: "bink2" }
+      : undefined,
   ({ prefix, fileSize }) =>
     hasVulkanPipelineCacheHeader(prefix) ||
     hasTruncatedVulkanPipelineCacheMagic(prefix, fileSize)
