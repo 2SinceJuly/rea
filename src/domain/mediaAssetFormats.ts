@@ -104,10 +104,15 @@ const VK_PIPELINE_CACHE_SIGNATURE = Uint8Array.of(
 export const hasVulkanPipelineCacheHeader = (prefix: Uint8Array): boolean =>
   matchesMagic(prefix, VK_PIPELINE_CACHE_SIGNATURE);
 
+const VK_PIPELINE_CACHE_HEADER_SIZE_BYTES = 4;
+
 export const hasTruncatedVulkanPipelineCacheMagic = (
   prefix: Uint8Array,
   fileSize: number,
 ): boolean =>
-  fileSize === VK_PIPELINE_CACHE_SIGNATURE.length - 1 &&
+  prefix.length >= VK_PIPELINE_CACHE_HEADER_SIZE_BYTES &&
   prefix.length === fileSize &&
-  matchesMagic(prefix, VK_PIPELINE_CACHE_SIGNATURE.subarray(0, fileSize));
+  prefix.length < VK_PIPELINE_CACHE_SIGNATURE.length &&
+  VK_PIPELINE_CACHE_SIGNATURE.every(
+    (byte, index) => index >= prefix.length || prefix[index] === byte,
+  );
